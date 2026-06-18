@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>용수철 감쇠 진동 시뮬레이터</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <style>
+    /* ===== 디자인 토큰 =====
+       배경:    #0B0F1A  (딥 네이비)
+       패널:    #111827  (다크 그레이-블루)
+       테두리:  #1E2D40
+       강조1:   #00C8FF  (사이언 블루 – 파형 색)
+       강조2:   #FF6B6B  (코랄 – 포인트 컬러)
+       텍스트:  #E2EAF4
+       보조텍:  #6B8BA4
+    ============================================= */
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0B0F1A;
+      --panel:     #111827;
+      --border:    #1E2D40;
+      --cyan:      #00C8FF;
+      --coral:     #FF6B6B;
+      --text:      #E2EAF4;
+      --muted:     #6B8BA4;
+      --wave-fill: rgba(0, 200, 255, 0.08);
+      --font-mono: 'Courier New', Courier, monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px 48px;
+    }
+
+    /* ── 헤더 ── */
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    header .label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+    header h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    header h1 span { color: var(--cyan); }
+    header p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* ── 메인 레이아웃 ── */
+    .main {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 20px;
+      width: 100%;
+      max-width: 1080px;
+    }
+
+    /* ── 패널 공통 ── */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    /* ── 컨트롤 패널 ── */
+    .controls h2 {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 22px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* 슬라이더 그룹 */
+    .slider-group {
+      margin-bottom: 22px;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+    .slider-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    /* 수식 표기 (변수명) */
+    .slider-name sub, .slider-name sup {
+      font-size: 9px;
+    }
+    .slider-value {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .slider-range {
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    /* 슬라이더 스타일 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid var(--panel);
+      box-shadow: 0 0 8px rgba(0,200,255,0.5);
+      transition: box-shadow 0.15s;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      box-shadow: 0 0 14px rgba(0,200,255,0.8);
+    }
+    /* Firefox */
+    input[type="range"]::-moz-range-thumb {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid var(--panel);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-track {
+      background: var(--border);
+      height: 4px;
+    }
+
+    /* ── 계산값 표시 카드 ── */
+    .info-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .card {
+      background: rgba(0,200,255,0.04);
+      border: 1px solid rgba(0,200,255,0.12);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .card-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .card-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .card-unit {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    /* ── 그래프 패널 ── */
+    .chart-panel { display: flex; flex-direction: column; }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .chart-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+    /* 감쇠 모드 뱃지 */
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px solid;
+      transition: all 0.3s;
+    }
+    .badge.underdamped  { color: #7DF2C0; border-color: #7DF2C0; background: rgba(125,242,192,0.08); }
+    .badge.overdamped   { color: var(--coral); border-color: var(--coral); background: rgba(255,107,107,0.08); }
+    .badge.critical     { color: #FFD166; border-color: #FFD166; background: rgba(255,209,102,0.08); }
+    .badge.undamped     { color: var(--cyan); border-color: var(--cyan); background: rgba(0,200,255,0.08); }
+
+    /* 캔버스 래퍼 */
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 320px;
+    }
+    canvas { width: 100% !important; }
+
+    /* ── 수식 표시줄 ── */
+    .formula-bar {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-top: 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      letter-spacing: 0.5px;
+    }
+    .formula-bar span { color: var(--cyan); font-weight: 600; }
+
+    /* ── 반응형 ── */
+    @media (max-width: 760px) {
+      .main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===== 헤더 ===== -->
+  <header>
+    <div class="label">Physics Simulation · Calculus Lab</div>
+    <h1>용수철 <span>감쇠 진동</span> 시뮬레이터</h1>
+    <p>x(t) = A₀ · e<sup>−γt/2</sup> · cos(ωt) &nbsp;|&nbsp; ω = √(k/m)</p>
+  </header>
+
+  <!-- ===== 메인 레이아웃 ===== -->
+  <div class="main">
+
+    <!-- ── 왼쪽: 컨트롤 패널 ── -->
+    <aside class="panel controls">
+      <h2>⚙ 파라미터 설정</h2>
+
+      <!-- 용수철 상수 k -->
+      <div class="slider-group">
+        <div class="slider-header">
+          <span class="slider-name">용수철 상수 k</span>
+          <span class="slider-value" id="val-k">150</span>
+        </div>
+        <div class="slider-range">50 N/m &nbsp;—&nbsp; 300 N/m</div>
+        <input type="range" id="slider-k" min="50" max="300" step="1" value="150"
+               aria-label="용수철 상수 k" />
+      </div>
+
+      <!-- 질량 m -->
+      <div class="slider-group">
+        <div class="slider-header">
+          <span class="slider-name">질량 m</span>
+          <span class="slider-value" id="val-m">0.5</span>
+        </div>
+        <div class="slider-range">0.1 kg &nbsp;—&nbsp; 1.0 kg</div>
+        <input type="range" id="slider-m" min="0.1" max="1.0" step="0.01" value="0.5"
+               aria-label="질량 m" />
+      </div>
+
+      <!-- 감쇠계수 γ -->
+      <div class="slider-group">
+        <div class="slider-header">
+          <span class="slider-name">감쇠계수 γ</span>
+          <span class="slider-value" id="val-g">0.05</span>
+        </div>
+        <div class="slider-range">0 (비감쇠) &nbsp;—&nbsp; 0.2 (강감쇠)</div>
+        <input type="range" id="slider-g" min="0" max="0.2" step="0.001" value="0.05"
+               aria-label="감쇠계수 감마" />
+      </div>
+
+      <!-- 초기 진폭 A₀ -->
+      <div class="slider-group">
+        <div class="slider-header">
+          <span class="slider-name">초기 진폭 A₀</span>
+          <span class="slider-value" id="val-a">0.05</span>
+        </div>
+        <div class="slider-range">0.01 m &nbsp;—&nbsp; 0.10 m</div>
+        <input type="range" id="slider-a" min="0.01" max="0.10" step="0.001" value="0.05"
+               aria-label="초기 진폭 A0" />
+      </div>
+
+      <!-- 계산된 물리량 카드 -->
+      <div class="info-cards">
+        <div class="card">
+          <div class="card-label">각진동수 ω</div>
+          <div><span class="card-val" id="info-omega">17.32</span><span class="card-unit">rad/s</span></div>
+        </div>
+        <div class="card">
+          <div class="card-label">주기 T</div>
+          <div><span class="card-val" id="info-period">0.362</span><span class="card-unit">s</span></div>
+        </div>
+        <div class="card">
+          <div class="card-label">진동수 f</div>
+          <div><span class="card-val" id="info-freq">2.76</span><span class="card-unit">Hz</span></div>
+        </div>
+        <div class="card">
+          <div class="card-label">반감쇠 τ</div>
+          <div><span class="card-val" id="info-tau">40.0</span><span class="card-unit">s</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── 오른쪽: 그래프 패널 ── -->
+    <section class="panel chart-panel">
+      <div class="chart-header">
+        <span class="chart-title">📈 시간-변위 그래프</span>
+        <span class="badge underdamped" id="mode-badge">미감쇠 진동</span>
+      </div>
+
+      <!-- Chart.js 캔버스 -->
+      <div class="canvas-wrap">
+        <canvas id="oscillationChart"></canvas>
+      </div>
+
+      <!-- 수식 표시줄: 현재 값 반영 -->
+      <div class="formula-bar" id="formula-display">
+        x(t) = <span id="f-A0">0.050</span> · e<sup>−<span id="f-g">0.050</span>t/2</sup> · cos(<span id="f-omega">17.32</span>t)
+      </div>
+    </section>
+
+  </div><!-- .main -->
+
+  <!-- ===== JavaScript ===== -->
+  <script>
+    /* ============================================================
+       1. 파라미터 상태 객체
+       각 슬라이더의 현재 값을 하나의 객체로 관리합니다.
+    ============================================================ */
+    const state = {
+      k:  150,   // 용수철 상수 (N/m)
+      m:  0.5,   // 질량 (kg)
+      g:  0.05,  // 감쇠계수 γ (무차원)
+      A0: 0.05,  // 초기 진폭 (m)
+    };
+
+    /* ============================================================
+       2. 유틸리티: 물리량 계산
+    ============================================================ */
+    // 각진동수 ω = √(k/m)
+    const omega = () => Math.sqrt(state.k / state.m);
+
+    // 주기 T = 2π/ω
+    const period = () => (2 * Math.PI) / omega();
+
+    // 반진폭 시간 τ = 2/γ  (지수 감쇠 반감기 개념)
+    const tau = () => (state.g > 0 ? (2 / state.g) : Infinity);
+
+    /* ============================================================
+       3. 그래프 데이터 생성
+       x(t) = A₀ · e^(−γt/2) · cos(ωt)
+       시뮬레이션 시간은 10주기 또는 최소 10초로 설정합니다.
+    ============================================================ */
+    function buildData() {
+      const T  = period();
+      const w  = omega();
+      const { g, A0 } = state;
+
+      // 그래프 끝 시간: 최대 15주기 or 20초 중 작은 값
+      const tEnd = Math.min(15 * T, 20);
+      const N    = 600;                     // 데이터 포인트 수
+      const dt   = tEnd / N;
+
+      const labels = [];
+      const data   = [];
+      const envPos = [];   // 양수 포락선 A₀·e^(−γt/2)
+      const envNeg = [];   // 음수 포락선 −A₀·e^(−γt/2)
+
+      for (let i = 0; i <= N; i++) {
+        const t = i * dt;
+        const envelope = A0 * Math.exp(-(g / 2) * t);
+        const x = envelope * Math.cos(w * t);
+
+        labels.push(parseFloat(t.toFixed(3)));
+        data.push(parseFloat(x.toFixed(6)));
+        envPos.push(parseFloat(envelope.toFixed(6)));
+        envNeg.push(parseFloat((-envelope).toFixed(6)));
+      }
+      return { labels, data, envPos, envNeg };
+    }
+
+    /* ============================================================
+       4. Chart.js 초기화
+    ============================================================ */
+    const ctx = document.getElementById('oscillationChart').getContext('2d');
+    const { labels, data, envPos, envNeg } = buildData();
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          /* ① 변위 파형 */
+          {
+            label: '변위 x(t)',
+            data,
+            borderColor: '#00C8FF',
+            borderWidth: 2,
+            backgroundColor: 'rgba(0,200,255,0.06)',
+            fill: true,
+            tension: 0.3,       // 곡선 보간
+            pointRadius: 0,     // 점 없애기
+            pointHoverRadius: 3,
+          },
+          /* ② 양수 포락선 */
+          {
+            label: '포락선 +A₀e^(−γt/2)',
+            data: envPos,
+            borderColor: 'rgba(255,107,107,0.55)',
+            borderWidth: 1.2,
+            borderDash: [5, 4],
+            fill: false,
+            tension: 0.4,
+            pointRadius: 0,
+          },
+          /* ③ 음수 포락선 */
+          {
+            label: '포락선 −A₀e^(−γt/2)',
+            data: envNeg,
+            borderColor: 'rgba(255,107,107,0.55)',
+            borderWidth: 1.2,
+            borderDash: [5, 4],
+            fill: false,
+            tension: 0.4,
+            pointRadius: 0,
+          },
+        ],
+      },
+      options: {
+        animation: { duration: 250 },  // 슬라이더 업데이트 애니메이션 짧게
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false,
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: '시간 t (s)',
+              color: '#6B8BA4',
+              font: { size: 12 },
+            },
+            ticks: {
+              color: '#6B8BA4',
+              maxTicksLimit: 10,
+              callback: v => v + 's',
+            },
+            grid: { color: 'rgba(30,45,64,0.8)' },
+          },
+          y: {
+            title: {
+              display: true,
+              text: '변위 x (m)',
+              color: '#6B8BA4',
+              font: { size: 12 },
+            },
+            ticks: { color: '#6B8BA4' },
+            grid: { color: 'rgba(30,45,64,0.8)' },
+          },
+        },
+        plugins: {
+          legend: {
+            labels: {
+              color: '#6B8BA4',
+              boxWidth: 14,
+              font: { size: 11 },
+            },
+          },
+          tooltip: {
+            backgroundColor: '#111827',
+            borderColor: '#1E2D40',
+            borderWidth: 1,
+            titleColor: '#00C8FF',
+            bodyColor: '#E2EAF4',
+            callbacks: {
+              title: items => `t = ${items[0].label} s`,
+              label: item => ` ${item.dataset.label}: ${item.parsed.y.toFixed(5)} m`,
+            },
+          },
+        },
+      },
+    });
+
+    /* ============================================================
+       5. UI 업데이트 함수
+       슬라이더 값이 바뀔 때마다 호출합니다.
+    ============================================================ */
+    function updateUI() {
+      const w  = omega();
+      const T  = period();
+      const f  = 1 / T;
+      const tauVal = tau();
+
+      /* ── 정보 카드 업데이트 ── */
+      document.getElementById('info-omega').textContent  = w.toFixed(2);
+      document.getElementById('info-period').textContent = T.toFixed(3);
+      document.getElementById('info-freq').textContent   = f.toFixed(2);
+      document.getElementById('info-tau').textContent    = isFinite(tauVal)
+        ? tauVal.toFixed(1) : '∞';
+
+      /* ── 수식 표시줄 업데이트 ── */
+      document.getElementById('f-A0').textContent    = state.A0.toFixed(3);
+      document.getElementById('f-g').textContent     = state.g.toFixed(3);
+      document.getElementById('f-omega').textContent = w.toFixed(2);
+
+      /* ── 감쇠 모드 뱃지 ──
+         γ = 0 : 비감쇠
+         γ < 2ω: 미감쇠 (under-damped)  ← 고등학교 범위에선 γ가 작아 대부분 여기 해당
+         γ = 2ω: 임계감쇠
+         γ > 2ω: 과감쇠               */
+      const badge = document.getElementById('mode-badge');
+      const criticalG = 2 * w;   // 임계감쇠 조건 γ_c = 2ω
+      badge.className = 'badge';  // 클래스 초기화
+      if (state.g === 0) {
+        badge.classList.add('undamped');
+        badge.textContent = '비감쇠 진동';
+      } else if (state.g < criticalG) {
+        badge.classList.add('underdamped');
+        badge.textContent = '미감쇠 진동 (Under-damped)';
+      } else if (Math.abs(state.g - criticalG) < 0.01) {
+        badge.classList.add('critical');
+        badge.textContent = '임계감쇠 (Critical)';
+      } else {
+        badge.classList.add('overdamped');
+        badge.textContent = '과감쇠 (Over-damped)';
+      }
+
+      /* ── 그래프 데이터 재계산 후 업데이트 ── */
+      const newData = buildData();
+      chart.data.labels        = newData.labels;
+      chart.data.datasets[0].data = newData.data;
+      chart.data.datasets[1].data = newData.envPos;
+      chart.data.datasets[2].data = newData.envNeg;
+      chart.update('active');  // 'active' → 애니메이션 적용
+    }
+
+    /* ============================================================
+       6. 슬라이더 이벤트 바인딩
+    ============================================================ */
+
+    /* 헬퍼: 슬라이더 id, state 키, 표시 소수점 자리 수를 연결 */
+    function bindSlider(sliderId, stateKey, displayId, decimals) {
+      const slider  = document.getElementById(sliderId);
+      const display = document.getElementById(displayId);
+
+      slider.addEventListener('input', () => {
+        state[stateKey] = parseFloat(slider.value);                 // state 업데이트
+        display.textContent = state[stateKey].toFixed(decimals);    // 표시값 업데이트
+        updateUI();                                                   // 전체 UI & 그래프 갱신
+      });
+    }
+
+    bindSlider('slider-k', 'k',  'val-k', 0);   // k: 정수 표시
+    bindSlider('slider-m', 'm',  'val-m', 1);   // m: 소수 1자리
+    bindSlider('slider-g', 'g',  'val-g', 3);   // γ: 소수 3자리
+    bindSlider('slider-a', 'A0', 'val-a', 3);   // A₀: 소수 3자리
+
+    /* ============================================================
+       7. 최초 UI 렌더링
+    ============================================================ */
+    updateUI();
+  </script>
+</body>
+</html>
